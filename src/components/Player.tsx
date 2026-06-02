@@ -1,5 +1,5 @@
-import React from 'react';
-import { Play, Pause, SkipBack, SkipForward, Volume2, VolumeX, Loader2 } from 'lucide-react';
+import React, { useEffect } from 'react';
+import { Play, Pause, SkipBack, SkipForward, Volume2, VolumeX, Loader2, ListMusic } from 'lucide-react';
 import ReactPlayer from 'react-player';
 import { YTSong } from '../types';
 
@@ -9,15 +9,41 @@ interface PlayerProps {
   onPlayPause: () => void;
   onNext?: () => void;
   onPrevious?: () => void;
+  onToggleQueue?: () => void;
+  isQueueVisible?: boolean;
+  volume: number;
+  onVolumeChange: (vol: number) => void;
+  initialPosition?: number;
+  onPositionChange: (time: number) => void;
 }
 
-export function Player({ currentTrack, isPlaying, onPlayPause, onNext, onPrevious }: PlayerProps) {
+export function Player({ 
+  currentTrack, 
+  isPlaying, 
+  onPlayPause, 
+  onNext, 
+  onPrevious, 
+  onToggleQueue, 
+  isQueueVisible,
+  volume,
+  onVolumeChange,
+  initialPosition,
+  onPositionChange
+}: PlayerProps) {
   const [duration, setDuration] = React.useState(0);
   const [played, setPlayed] = React.useState(0);
-  const [volume, setVolume] = React.useState(0.8);
   const [isMuted, setIsMuted] = React.useState(false);
   const [isBuffering, setIsBuffering] = React.useState(false);
-  const playerRef = React.useRef<HTMLVideoElement>(null);
+  const [seeking, setSeeking] = React.useState(false);
+  const playerRef = React.useRef<ReactPlayer>(null);
+
+  // We only seek to initialPosition once when the track changes
+  useEffect(() => {
+    if (initialPosition && playerRef.current) {
+      playerRef.current.seekTo(initialPosition, 'seconds');
+      setPlayed(initialPosition);
+    }
+  }, [currentTrack]);
 
   const formatTime = (seconds: number) => {
     if (isNaN(seconds)) return '0:00';
@@ -43,21 +69,25 @@ export function Player({ currentTrack, isPlaying, onPlayPause, onNext, onPreviou
       {currentTrack && (
         <ReactPlayer
           ref={playerRef}
-          src={`https://www.youtube.com/watch?v=${currentTrack.videoId}`}
-          playing={isPlaying}
+          url={`https://www.youtube.com/watch?v=${currentTrack.videoId}`}
+          playing={isPlaying && !seeking}
           volume={volume}
           muted={isMuted}
           width="0"
           height="0"
-          onTimeUpdate={(e) => setPlayed(e.currentTarget.currentTime)}
-          onDurationChange={(e) => setDuration(e.currentTarget.duration)}
-          onWaiting={() => setIsBuffering(true)}
-          onPlaying={() => setIsBuffering(false)}
+          onProgress={(e: any) => {
+            if (!seeking) {
+              setPlayed(e.playedSeconds);
+              onPositionChange(e.playedSeconds);
+            }
+          }}
+          onDuration={(total: number) => setDuration(total)}
+          onBuffer={() => setIsBuffering(true)}
+          onBufferEnd={() => setIsBuffering(false)}
           onEnded={onNext}
           config={{
             youtube: {
-              disablekb: 1,
-              // v3 uses flat config structure for standard vars if any, or they can be omitted since we hide it anyway
+              playerVars: { disablekb: 1 },
             }
           }}
         />
@@ -120,47 +150,58 @@ export function Player({ currentTrack, isPlaying, onPlayPause, onNext, onPreviou
 
         <div className="flex items-center w-full mt-2 space-x-2 text-xs text-zinc-400">
           <span className="w-10 text-right">{formatTime(played)}</span>
-          <div 
-            className="flex-1 h-1 bg-zinc-700 rounded-full cursor-pointer relative group"
-            onClick={(e) => {
-              if (playerRef.current && duration) {
-                const rect = e.currentTarget.getBoundingClientRect();
-                const percent = (e.clientX - rect.left) / rect.width;
-                playerRef.current.currentTime = percent * duration;
-              }
+          <input
+            type="range"
+            min={0}
+            max={duration || 100}
+            value={played}
+            onMouseDown={() => setSeeking(true)}
+            onChange={(e) => {
+              setPlayed(parseFloat(e.target.value));
             }}
-          >
-            <div 
-              className="absolute top-0 left-0 h-full bg-white group-hover:bg-blue-500 rounded-full" 
-              style={{ width: `${duration ? (played / duration) * 100 : 0}%` }}
-            />
-          </div>
+            onMouseUp={(e) => {
+              setSeeking(false);
+              const val = parseFloat(e.currentTarget.value);
+              playerRef.current?.seekTo(val, 'seconds');
+              onPositionChange(val);
+            }}
+            className="flex-1 h-1 bg-zinc-700 rounded-lg appearance-none cursor-pointer accent-white hover:accent-blue-400"
+            style={{ WebkitAppearance: 'none' }}
+          />
           <span className="w-10">{formatTime(duration)}</span>
         </div>
       </div>
 
-      {/* Right: Volume */}
-      <div className="flex items-center justify-end w-1/3 space-x-3">
+      {/* Right: Volume & Queue */}
+      <div className="flex items-center justify-end w-1/3 space-x-3 pr-2">
+        {onToggleQueue && (
+          <button 
+            onClick={onToggleQueue}
+            className={`transition mr-2 ${isQueueVisible ? 'text-blue-400' : 'text-zinc-400 hover:text-white'}`}
+            title="Toggle Queue"
+          >
+            <ListMusic className="w-5 h-5" />
+          </button>
+        )}
         <button 
           onClick={() => setIsMuted(!isMuted)} 
           className="text-zinc-400 hover:text-white transition"
         >
           {isMuted || volume === 0 ? <VolumeX className="w-5 h-5" /> : <Volume2 className="w-5 h-5" />}
         </button>
-        <div 
-          className="w-24 h-1 bg-zinc-700 rounded-full cursor-pointer relative group"
-          onClick={(e) => {
-            const rect = e.currentTarget.getBoundingClientRect();
-            const percent = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
-            setVolume(percent);
-            setIsMuted(false);
+        <input 
+          type="range"
+          min={0}
+          max={1}
+          step={0.01}
+          value={isMuted ? 0 : volume}
+          onChange={(e) => {
+            const val = parseFloat(e.target.value);
+            onVolumeChange(val);
+            if (val > 0) setIsMuted(false);
           }}
-        >
-          <div 
-            className="absolute top-0 left-0 h-full bg-zinc-300 group-hover:bg-blue-500 rounded-full" 
-            style={{ width: `${isMuted ? 0 : volume * 100}%` }}
-          />
-        </div>
+          className="w-24 h-1 bg-zinc-700 rounded-lg appearance-none cursor-pointer accent-white hover:accent-blue-400"
+        />
       </div>
 
     </div>

@@ -52,6 +52,74 @@ async function startServer() {
     }
   });
 
+  // Generate related songs using Gemini API
+  app.post("/api/gemini/related-songs", express.json(), async (req, res) => {
+    try {
+      const { currentSong } = req.body;
+      if (!currentSong) {
+        res.status(400).json({ error: "Missing currentSong" });
+        return;
+      }
+      
+      const { GoogleGenAI, Type } = await import("@google/genai");
+      
+      const ai = new GoogleGenAI({ 
+        apiKey: process.env.GEMINI_API_KEY,
+        httpOptions: {
+          headers: {
+            'User-Agent': 'aistudio-build',
+          }
+        }
+      });
+      
+      const response = await ai.models.generateContent({
+        model: "gemini-3.5-flash",
+        contents: `Generate a list of 5 related songs that have a similar vibe to "${currentSong.name}" by "${currentSong.artist}". Do not include the original song.`,
+        config: {
+          responseMimeType: "application/json",
+          responseSchema: {
+            type: Type.ARRAY,
+            items: {
+              type: Type.OBJECT,
+              properties: {
+                query: {
+                  type: Type.STRING,
+                  description: "The name of the song followed by the artist name, e.g. 'Song Name Artist Name'. Use a very clear and distinct search query."
+                }
+              },
+              required: ["query"]
+            }
+          }
+        }
+      });
+      
+      let relatedQueries: { query: string }[] = [];
+      try {
+         relatedQueries = JSON.parse(response.text?.trim() || "[]");
+      } catch (e) {
+         console.error("Failed to parse gemini response", e);
+      }
+      
+      // Now search YTMusic for each query to get actual playable songs
+      const relatedSongs = [];
+      for (const reqQuery of relatedQueries) {
+         try {
+           const results = await ytmusic.searchVideos(reqQuery.query);
+           if (results && results.length > 0) {
+             relatedSongs.push(results[0]);
+           }
+         } catch (e) {
+           console.error("Failed to search ytmusic for related song:", reqQuery, e);
+         }
+      }
+      
+      res.json({ songs: relatedSongs });
+    } catch (error) {
+      console.error("Gemini related songs error:", error);
+      res.status(500).json({ error: "Failed to generate related songs" });
+    }
+  });
+
   // Vite middleware for development
   if (process.env.NODE_ENV !== "production") {
     const vite = await createViteServer({

@@ -1,14 +1,17 @@
 import React from 'react';
-import { Play } from 'lucide-react';
+import { Play, Plus, Sparkles, Trash2 } from 'lucide-react';
 import { YTSong } from '../types';
 
 interface TrackListProps {
   tracks: YTSong[];
   currentTrackId?: string;
   onPlay: (track: YTSong, index: number) => void;
+  onAddToQueue: (track: YTSong) => void;
+  onStartRadio?: (track: YTSong) => void;
+  onRemove?: (track: YTSong) => void;
 }
 
-export function TrackList({ tracks, currentTrackId, onPlay }: TrackListProps) {
+export function TrackList({ tracks, currentTrackId, onPlay, onAddToQueue, onStartRadio, onRemove }: TrackListProps) {
   const formatTime = (seconds?: number) => {
     if (!seconds) return '--:--';
     const m = Math.floor(seconds / 60);
@@ -37,12 +40,14 @@ export function TrackList({ tracks, currentTrackId, onPlay }: TrackListProps) {
           return (
             <div 
               key={`${track.videoId}-${idx}`}
-              onClick={() => onPlay(track, idx)}
-              className={`group flex items-center p-3 rounded-lg hover:bg-zinc-800/50 transition cursor-pointer ${
+              className={`group flex items-center p-3 rounded-lg hover:bg-zinc-800/50 transition ${
                 isCurrent ? 'bg-zinc-800' : ''
               }`}
             >
-              <div className="w-10 text-center text-zinc-500 text-sm group-hover:hidden">
+              <div 
+                className="w-10 text-center text-zinc-500 text-sm group-hover:hidden cursor-pointer"
+                onClick={() => onPlay(track, idx)}
+              >
                 {isCurrent ? (
                   <div className="flex items-end justify-center space-x-0.5 h-4">
                     <div className="w-1 bg-blue-500 animate-[bounce_1s_infinite] h-full" />
@@ -54,11 +59,17 @@ export function TrackList({ tracks, currentTrackId, onPlay }: TrackListProps) {
                 )}
               </div>
               
-              <div className="w-10 text-center hidden group-hover:flex items-center justify-center">
+              <div 
+                className="w-10 text-center hidden group-hover:flex items-center justify-center cursor-pointer"
+                onClick={() => onPlay(track, idx)}
+              >
                 <Play className="w-4 h-4 fill-white text-white" />
               </div>
 
-              <div className="flex items-center flex-1 min-w-0 pr-4">
+              <div 
+                className="flex items-center flex-1 min-w-0 pr-4 cursor-pointer"
+                onClick={() => onPlay(track, idx)}
+              >
                 {thumbnail && (
                   <img src={thumbnail} alt={track.name} className="w-10 h-10 object-cover rounded mr-4 flex-shrink-0" />
                 )}
@@ -74,8 +85,44 @@ export function TrackList({ tracks, currentTrackId, onPlay }: TrackListProps) {
                 {track.album?.name || ''}
               </div>
 
-              <div className="w-16 text-right text-zinc-400 text-xs">
-                {formatTime(track.duration)}
+              <div className="flex items-center justify-end space-x-1 sm:space-x-4 pr-4">
+                {onStartRadio && (
+                  <button
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onStartRadio(track);
+                    }}
+                    className="opacity-0 group-hover:opacity-100 p-2 text-zinc-400 hover:text-blue-400 transition rounded-full hover:bg-zinc-700/50"
+                    title="Start Song Radio"
+                  >
+                    <Sparkles className="w-4 h-4" />
+                  </button>
+                )}
+                {onRemove && (
+                  <button
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onRemove(track);
+                    }}
+                    className="opacity-0 group-hover:opacity-100 p-2 text-zinc-400 hover:text-red-400 transition flex-shrink-0 rounded-full hover:bg-zinc-700/50"
+                    title="Remove"
+                  >
+                    <Trash2 className="w-4 h-4" />
+                  </button>
+                )}
+                <button
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onAddToQueue(track);
+                  }}
+                  className="opacity-0 group-hover:opacity-100 p-2 text-zinc-400 hover:text-white transition rounded-full hover:bg-zinc-700/50"
+                  title="Add to Queue"
+                >
+                  <Plus className="w-4 h-4" />
+                </button>
+                <div className="w-12 text-right text-zinc-400 text-xs">
+                  {formatTime(track.duration)}
+                </div>
               </div>
             </div>
           );
