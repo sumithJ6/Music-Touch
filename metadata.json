@@ -1,0 +1,6 @@
+{
+  "name": "Music Touch",
+  "description": "Listen to songs for free with a sleek UI using the unofficial ytmusic-api.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
