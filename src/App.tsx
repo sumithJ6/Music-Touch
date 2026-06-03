@@ -4,7 +4,8 @@ import { TrackList } from './components/TrackList';
 import { Player } from './components/Player';
 import { QueueList } from './components/QueueList';
 import { YTSong } from './types';
-import { Music, Info, Sparkles, History } from 'lucide-react';
+import { Music, Info, Sparkles, History, Timer } from 'lucide-react';
+import { TrendingVisualizer } from './components/TrendingVisualizer';
 
 export default function App() {
   // Initialize states from localStorage
@@ -41,6 +42,31 @@ export default function App() {
   const [hasSearched, setHasSearched] = useState(false);
   const [viewMode, setViewMode] = useState<'search' | 'queue' | 'history'>('search');
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
+  const [sleepEndTime, setSleepEndTime] = useState<number | null>(null);
+  const [sleepTimeRemaining, setSleepTimeRemaining] = useState<number | null>(null);
+  
+  useEffect(() => {
+    if (sleepEndTime) {
+      const interval = setInterval(() => {
+        const remainingStr = ((sleepEndTime - Date.now()) / 1000 / 60);
+        if (remainingStr <= 0) {
+          setIsPlaying(false);
+          setSleepEndTime(null);
+          setSleepTimeRemaining(null);
+        } else {
+          setSleepTimeRemaining(Math.ceil(remainingStr));
+        }
+      }, 1000);
+      return () => clearInterval(interval);
+    } else {
+      setSleepTimeRemaining(null);
+    }
+  }, [sleepEndTime]);
+
+  const handleSetSleepTimer = (minutes: number) => {
+    if (minutes === 0) setSleepEndTime(null);
+    else setSleepEndTime(Date.now() + minutes * 60 * 1000);
+  };
   
   // To avoid duplicate related fetching
   const lastFetchedRelatedFor = useRef<string | null>(null);
@@ -221,16 +247,11 @@ export default function App() {
             <p className="bg-zinc-800/50 p-4 rounded-lg border border-zinc-700/50">
               Welcome to our jam space! Just a quick heads-up that this site is still a work-in-progress. Because of that, some of those big Official and VEVO tracks might play hide-and-seek and not show up right now. 
             </p>
-            <div>
-              <h3 className="text-xl font-medium text-white mb-2 flex items-center"><Sparkles className="w-5 h-5 text-blue-400 mr-2"/>AI-Powered Song Radio</h3>
-              <p>
-                We can use AI (Gemini) to generate a 'Song Radio' when you request it. 
-                This will build a listening queue tailored to a specific song's vibe!
+            <div className="bg-blue-500/10 border border-blue-500/20 p-4 rounded-lg">
+              <h3 className="text-lg font-medium text-blue-400 mb-2">Device Compatibility Notice</h3>
+              <p className="text-zinc-300">
+                If you are using a tablet or PC, you can continue using this site. If you are using a mobile device, please visit our dedicated mobile experience for the best performance.
               </p>
-              <ul className="list-disc pl-5 mt-3 space-y-2 text-sm text-zinc-400">
-                <li><strong className="text-zinc-300">If you select Yes:</strong> The 'Song Radio' option will be available on all tracks to instantly queue similar music.</li>
-                <li><strong className="text-zinc-300">If you select No:</strong> AI will remain completely disabled. You can manually build your play queue without AI features.</li>
-              </ul>
             </div>
             <p className="text-zinc-500 text-sm mt-4">
               If you find any bugs, please report them to: 
@@ -239,17 +260,23 @@ export default function App() {
           </div>
           
           <div className="flex flex-col sm:flex-row gap-4 mt-auto">
-            <button
-              onClick={() => handleWarningSubmit(true)}
-              className="flex-1 bg-white text-black font-semibold py-4 px-6 rounded-xl hover:bg-zinc-200 hover:scale-[1.02] active:scale-[0.98] transition-all flex justify-center items-center gap-2"
+            <a
+              href="https://musictouchmobile.onrender.com"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="flex-1 bg-zinc-800 text-white font-semibold py-4 px-6 rounded-xl hover:bg-zinc-700 transition-all flex justify-center items-center text-center"
             >
-              <Sparkles className="w-5 h-5"/> Yes, use AI to queue related songs
-            </button>
+              Click here for Mobile Device
+            </a>
             <button
-              onClick={() => handleWarningSubmit(false)}
-              className="flex-1 bg-zinc-800 text-white font-semibold py-4 px-6 rounded-xl hover:bg-zinc-700 hover:scale-[1.02] active:scale-[0.98] transition-all"
+              onClick={() => {
+                // Set AI enabled true by default
+                setAiEnabled(true);
+                setHasAcceptedWarning(true);
+              }}
+              className="flex-1 bg-white text-black font-semibold py-4 px-6 rounded-xl hover:bg-zinc-200 hover:scale-[1.02] active:scale-[0.98] transition-all flex justify-center items-center"
             >
-              No, I will manually queue my songs
+              Continue to Site (Tablet/PC)
             </button>
           </div>
         </div>
@@ -306,16 +333,19 @@ export default function App() {
           onStartRadio={aiEnabled ? handleStartRadio : undefined}
         />
       ) : (
-        <div className="flex-1 flex flex-col items-center justify-center p-12 text-zinc-500">
-          <div className="w-20 h-20 bg-zinc-900 rounded-full flex items-center justify-center mb-6 shadow-inner">
-            <Music className="w-10 h-10 text-zinc-600" />
+        <div className="flex-1 flex flex-col items-center justify-center p-12 text-zinc-500 overflow-y-auto w-full">
+          <div className="flex flex-col items-center w-full max-w-lg mt-auto mb-auto">
+            <div className="w-20 h-20 bg-zinc-900 rounded-full flex items-center justify-center mb-6 shadow-inner">
+              <Music className="w-10 h-10 text-zinc-600" />
+            </div>
+            <h2 className="text-xl font-medium text-white mb-2">Welcome to Music Touch</h2>
+            <p className="text-zinc-400 max-w-sm text-center">
+              {hasSearched && !isLoading 
+                ? "We couldn't find any songs matching your search." 
+                : "Search for your favorite songs, artists, or albums to start playing."}
+            </p>
+            {!hasSearched && !isLoading && <TrendingVisualizer />}
           </div>
-          <h2 className="text-xl font-medium text-white mb-2">Welcome to Music Touch</h2>
-          <p className="text-zinc-400 max-w-sm text-center">
-            {hasSearched && !isLoading 
-              ? "We couldn't find any songs matching your search." 
-              : "Search for your favorite songs, artists, or albums to start playing."}
-          </p>
         </div>
       )}
 
@@ -326,6 +356,28 @@ export default function App() {
             <h2 className="text-xl font-bold text-white mb-6">Settings</h2>
             
             <div className="space-y-8">
+              <div className="flex items-center justify-between">
+                <div>
+                  <h3 className="text-white font-medium flex items-center"><Timer className="w-4 h-4 text-blue-400 mr-2" /> Sleep Timer</h3>
+                  <p className="text-sm text-zinc-400 mt-1">
+                    {sleepTimeRemaining ? `Pausing in ${sleepTimeRemaining} mins` : 'Pause playback automatically.'}
+                  </p>
+                </div>
+                <div className="flex items-center space-x-2">
+                   <select 
+                    value={sleepTimeRemaining || 0}
+                    onChange={(e) => handleSetSleepTimer(Number(e.target.value))}
+                    className="bg-zinc-800 text-white text-sm rounded-lg p-2 border border-zinc-700 outline-none"
+                   >
+                     <option value={0}>Off</option>
+                     <option value={15}>15m</option>
+                     <option value={30}>30m</option>
+                     <option value={45}>45m</option>
+                     <option value={60}>60m</option>
+                   </select>
+                </div>
+              </div>
+
               <div className="flex items-center justify-between">
                 <div>
                   <h3 className="text-white font-medium flex items-center"><Sparkles className="w-4 h-4 text-blue-400 mr-2" /> AI-Powered Song Radio</h3>
