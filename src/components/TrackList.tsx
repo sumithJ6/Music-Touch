@@ -1,5 +1,5 @@
 import React from 'react';
-import { Play, Plus, Sparkles, Trash2 } from 'lucide-react';
+import { Play, Plus, Sparkles, Trash2, Heart } from 'lucide-react';
 import { YTSong } from '../types';
 
 interface TrackListProps {
@@ -9,14 +9,22 @@ interface TrackListProps {
   onAddToQueue: (track: YTSong) => void;
   onStartRadio?: (track: YTSong) => void;
   onRemove?: (track: YTSong) => void;
+  likes?: YTSong[];
+  onToggleLike?: (track: YTSong) => void;
+  onArtistClick?: (artistName: string) => void;
 }
 
-export function TrackList({ tracks, currentTrackId, onPlay, onAddToQueue, onStartRadio, onRemove }: TrackListProps) {
+export function TrackList({ tracks, currentTrackId, onPlay, onAddToQueue, onStartRadio, onRemove, likes = [], onToggleLike, onArtistClick }: TrackListProps) {
   const formatTime = (seconds?: number) => {
     if (!seconds) return '--:--';
     const m = Math.floor(seconds / 60);
     const s = seconds % 60;
     return `${m}:${s.toString().padStart(2, '0')}`;
+  };
+
+  const handleArtistClick = (e: React.MouseEvent, artist: string) => {
+    e.stopPropagation();
+    onArtistClick?.(artist);
   };
 
   if (tracks.length === 0) {
@@ -32,6 +40,7 @@ export function TrackList({ tracks, currentTrackId, onPlay, onAddToQueue, onStar
       <div className="max-w-5xl mx-auto space-y-2">
         {tracks.map((track, idx) => {
           const isCurrent = track.videoId === currentTrackId;
+          const isLiked = likes.some(t => t.videoId === track.videoId);
           const thumbnail = track.thumbnails?.[0]?.url;
           const artistName = Array.isArray(track.artist) 
             ? track.artist.map(a => a.name).join(', ') 
@@ -77,7 +86,28 @@ export function TrackList({ tracks, currentTrackId, onPlay, onAddToQueue, onStar
                   <h4 className={`text-sm font-medium truncate ${isCurrent ? 'text-blue-400' : 'text-white'}`}>
                     {track.name}
                   </h4>
-                  <p className="text-zinc-400 text-xs truncate mt-0.5">{artistName || 'Unknown Artist'}</p>
+                  <p className="text-zinc-400 text-xs truncate mt-0.5">
+                    {Array.isArray(track.artist)
+                      ? track.artist.map((a, i, arr) => (
+                          <span key={i}>
+                            <span 
+                              className={onArtistClick ? "hover:text-white hover:underline cursor-pointer" : ""} 
+                              onClick={(e) => onArtistClick && handleArtistClick(e, a.name)}
+                            >
+                              {a.name}
+                            </span>
+                            {i < arr.length - 1 ? ', ' : ''}
+                          </span>
+                        ))
+                      : track.artist?.name ? (
+                          <span 
+                            className={onArtistClick ? "hover:text-white hover:underline cursor-pointer" : ""} 
+                            onClick={(e) => onArtistClick && handleArtistClick(e, (track.artist as any).name)}
+                          >
+                            {(track.artist as any).name}
+                          </span>
+                        ) : 'Unknown Artist'}
+                  </p>
                 </div>
               </div>
 
@@ -86,6 +116,18 @@ export function TrackList({ tracks, currentTrackId, onPlay, onAddToQueue, onStar
               </div>
 
               <div className="flex items-center justify-end space-x-1 sm:space-x-4 pr-4">
+                {onToggleLike && (
+                  <button
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onToggleLike(track);
+                    }}
+                    className={`p-2 transition rounded-full hover:bg-zinc-700/50 ${isLiked ? 'text-pink-400 opacity-100' : 'text-zinc-400 opacity-0 group-hover:opacity-100 hover:text-pink-400'}`}
+                    title={isLiked ? "Unlike" : "Like"}
+                  >
+                    <Heart className={`w-4 h-4 ${isLiked ? 'fill-pink-400' : ''}`} />
+                  </button>
+                )}
                 {onStartRadio && (
                   <button
                     onClick={(e) => {

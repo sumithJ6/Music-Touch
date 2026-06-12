@@ -4,8 +4,7 @@ import { TrackList } from './components/TrackList';
 import { Player } from './components/Player';
 import { QueueList } from './components/QueueList';
 import { YTSong } from './types';
-import { Music, Info, Sparkles, History, Timer } from 'lucide-react';
-import { TrendingVisualizer } from './components/TrendingVisualizer';
+import { Music, Info, Sparkles, History, Timer, Heart, Search as SearchIcon } from 'lucide-react';
 
 export default function App() {
   // Initialize states from localStorage
@@ -35,12 +34,17 @@ export default function App() {
     const saved = localStorage.getItem('musicHistory');
     return saved ? JSON.parse(saved) : [];
   });
+  const [likes, setLikes] = useState<YTSong[]>(() => {
+    const saved = localStorage.getItem('musicLikes');
+    return saved ? JSON.parse(saved) : [];
+  });
 
+  const [searchQuery, setSearchQuery] = useState('');
   const [searchResults, setSearchResults] = useState<YTSong[]>([]);
   const [isPlaying, setIsPlaying] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [hasSearched, setHasSearched] = useState(false);
-  const [viewMode, setViewMode] = useState<'search' | 'queue' | 'history'>('search');
+  const [viewMode, setViewMode] = useState<'search' | 'queue' | 'history' | 'likes'>('search');
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
   const [sleepEndTime, setSleepEndTime] = useState<number | null>(null);
   const [sleepTimeRemaining, setSleepTimeRemaining] = useState<number | null>(null);
@@ -101,6 +105,10 @@ export default function App() {
     localStorage.setItem('musicHistory', JSON.stringify(history));
   }, [history]);
 
+  useEffect(() => {
+    localStorage.setItem('musicLikes', JSON.stringify(likes));
+  }, [likes]);
+
   const fetchRelatedSongs = async (song: YTSong) => {
     if (!aiEnabled || lastFetchedRelatedFor.current === song.videoId) return;
     lastFetchedRelatedFor.current = song.videoId;
@@ -126,6 +134,7 @@ export default function App() {
   };
 
   const handleSearch = async (query: string) => {
+    setSearchQuery(query);
     setIsLoading(true);
     try {
       const response = await fetch(`/api/search?q=${encodeURIComponent(query)}`);
@@ -139,6 +148,10 @@ export default function App() {
     } finally {
       setIsLoading(false);
     }
+  };
+
+  const handleArtistClick = (artistName: string) => {
+    handleSearch(artistName);
   };
 
   const handlePlayFromSearch = (track: YTSong, index: number) => {
@@ -196,6 +209,20 @@ export default function App() {
 
   const handleRemoveFromHistory = (trackToDelete: YTSong) => {
     setHistory(prev => prev.filter(t => t.videoId !== trackToDelete.videoId));
+  };
+
+  const handleToggleLike = (track: YTSong) => {
+    setLikes(prev => {
+      const isLiked = prev.some(t => t.videoId === track.videoId);
+      if (isLiked) {
+        return prev.filter(t => t.videoId !== track.videoId);
+      }
+      return [track, ...prev];
+    });
+  };
+
+  const handleRemoveFromLikes = (trackToDelete: YTSong) => {
+    setLikes(prev => prev.filter(t => t.videoId !== trackToDelete.videoId));
   };
 
   const handlePrevious = () => {
@@ -292,6 +319,8 @@ export default function App() {
         onOpenSettings={() => setIsSettingsOpen(true)}
         viewMode={viewMode}
         setViewMode={setViewMode}
+        searchQuery={searchQuery}
+        setSearchQuery={setSearchQuery}
       />
       
       {viewMode === 'queue' ? (
@@ -315,6 +344,9 @@ export default function App() {
                 onAddToQueue={handleAddToQueue}
                 onRemove={handleRemoveFromHistory}
                 onStartRadio={aiEnabled ? handleStartRadio : undefined}
+                likes={likes}
+                onToggleLike={handleToggleLike}
+                onArtistClick={handleArtistClick}
               />
             </div>
           </div>
@@ -324,6 +356,30 @@ export default function App() {
              <p>Your listening history is empty.</p>
           </div>
         )
+      ) : viewMode === 'likes' ? (
+        likes.length > 0 ? (
+          <div className="flex-1 overflow-y-auto pb-32 px-6 py-4">
+             <div className="max-w-5xl mx-auto">
+               <h2 className="text-xl font-semibold mb-4 text-white">Liked Songs</h2>
+               <TrackList 
+                tracks={likes} 
+                currentTrackId={currentTrack?.videoId}
+                onPlay={handlePlayFromSearch} 
+                onAddToQueue={handleAddToQueue}
+                onRemove={handleRemoveFromLikes}
+                onStartRadio={aiEnabled ? handleStartRadio : undefined}
+                likes={likes}
+                onToggleLike={handleToggleLike}
+                onArtistClick={handleArtistClick}
+              />
+            </div>
+          </div>
+        ) : (
+          <div className="flex-1 flex flex-col items-center justify-center p-12 text-zinc-500">
+             <Heart className="w-12 h-12 text-zinc-700 mb-4" />
+             <p>You haven't liked any songs yet.</p>
+          </div>
+        )
       ) : searchResults.length > 0 ? (
         <TrackList 
           tracks={searchResults} 
@@ -331,20 +387,53 @@ export default function App() {
           onPlay={handlePlayFromSearch} 
           onAddToQueue={handleAddToQueue}
           onStartRadio={aiEnabled ? handleStartRadio : undefined}
+          likes={likes}
+          onToggleLike={handleToggleLike}
+          onArtistClick={handleArtistClick}
         />
       ) : (
-        <div className="flex-1 flex flex-col items-center justify-center p-12 text-zinc-500 overflow-y-auto w-full">
-          <div className="flex flex-col items-center w-full max-w-lg mt-auto mb-auto">
-            <div className="w-20 h-20 bg-zinc-900 rounded-full flex items-center justify-center mb-6 shadow-inner">
-              <Music className="w-10 h-10 text-zinc-600" />
-            </div>
-            <h2 className="text-xl font-medium text-white mb-2">Welcome to Music Touch</h2>
-            <p className="text-zinc-400 max-w-sm text-center">
-              {hasSearched && !isLoading 
-                ? "We couldn't find any songs matching your search." 
-                : "Search for your favorite songs, artists, or albums to start playing."}
-            </p>
-            {!hasSearched && !isLoading && <TrendingVisualizer />}
+        <div className="flex-1 flex flex-col items-center justify-center p-12 overflow-y-auto w-full relative">
+          <div className="absolute inset-0 bg-gradient-to-b from-zinc-900/20 to-transparent pointer-events-none"></div>
+          <div className="flex flex-col items-center w-full max-w-2xl mt-8 mb-auto z-10">
+            {hasSearched && !isLoading ? (
+              <>
+                <div className="w-20 h-20 bg-zinc-900/50 rounded-2xl flex items-center justify-center mb-6 border border-zinc-800">
+                  <Music className="w-10 h-10 text-zinc-500" />
+                </div>
+                <h2 className="text-2xl font-semibold text-white mb-3">No Results Found</h2>
+                <p className="text-zinc-400 text-center text-lg">
+                  We couldn't find any songs matching your search. Give it another try.
+                </p>
+              </>
+            ) : !isLoading && (
+              <div className="w-full flex flex-col items-center space-y-12 py-16">
+                <div className="text-center space-y-6">
+                  <h1 className="text-4xl sm:text-5xl font-bold tracking-tight text-white mb-4">
+                    What do you want to play?
+                  </h1>
+                  <p className="text-lg text-zinc-400 max-w-lg mx-auto">
+                    Search for artists, songs, or albums. Dive into a seamless listening experience tailored for you.
+                  </p>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-6 w-full max-w-3xl mt-8">
+                  <div className="bg-zinc-900/40 p-6 rounded-2xl border border-zinc-800/50 flex flex-col items-center text-center hover:bg-zinc-900/60 transition cursor-default">
+                    <SearchIcon className="w-8 h-8 text-blue-400 mb-4" />
+                    <h3 className="font-medium text-white mb-2">Instant Search</h3>
+                    <p className="text-sm text-zinc-400">Find exactly what you're looking for in milliseconds.</p>
+                  </div>
+                  <div className="bg-zinc-900/40 p-6 rounded-2xl border border-zinc-800/50 flex flex-col items-center text-center hover:bg-zinc-900/60 transition cursor-default">
+                    <Sparkles className="w-8 h-8 text-purple-400 mb-4" />
+                    <h3 className="font-medium text-white mb-2">Song Radio</h3>
+                    <p className="text-sm text-zinc-400">Let AI generate continuous playlists based on your vibe.</p>
+                  </div>
+                  <div className="bg-zinc-900/40 p-6 rounded-2xl border border-zinc-800/50 flex flex-col items-center text-center hover:bg-zinc-900/60 transition cursor-default">
+                    <Heart className="w-8 h-8 text-pink-400 mb-4" />
+                    <h3 className="font-medium text-white mb-2">Library</h3>
+                    <p className="text-sm text-zinc-400">Save your favorite tracks and revisit your listening history.</p>
+                  </div>
+                </div>
+              </div>
+            )}
           </div>
         </div>
       )}
@@ -424,6 +513,8 @@ export default function App() {
         onVolumeChange={setVolume}
         initialPosition={currentTrack ? playbackPositions[currentTrack.videoId] || 0 : 0}
         onPositionChange={(time) => currentTrack && handlePositionChange(currentTrack.videoId, time)}
+        isLiked={currentTrack ? likes.some(t => t.videoId === currentTrack.videoId) : false}
+        onToggleLike={() => currentTrack && handleToggleLike(currentTrack)}
       />
     </div>
   );

@@ -1,5 +1,5 @@
-import React, { useEffect } from 'react';
-import { Play, Pause, SkipBack, SkipForward, Volume2, VolumeX, Loader2, ListMusic } from 'lucide-react';
+import React, { useEffect, useState } from 'react';
+import { Play, Pause, SkipBack, SkipForward, Volume2, VolumeX, Loader2, ListMusic, Heart, Share2, Check } from 'lucide-react';
 import ReactPlayer from 'react-player';
 import { YTSong } from '../types';
 
@@ -15,6 +15,8 @@ interface PlayerProps {
   onVolumeChange: (vol: number) => void;
   initialPosition?: number;
   onPositionChange: (time: number) => void;
+  isLiked?: boolean;
+  onToggleLike?: () => void;
 }
 
 export function Player({ 
@@ -28,14 +30,37 @@ export function Player({
   volume,
   onVolumeChange,
   initialPosition,
-  onPositionChange
+  onPositionChange,
+  isLiked,
+  onToggleLike
 }: PlayerProps) {
   const [duration, setDuration] = React.useState(0);
   const [played, setPlayed] = React.useState(0);
   const [isMuted, setIsMuted] = React.useState(false);
   const [isBuffering, setIsBuffering] = React.useState(false);
   const [seeking, setSeeking] = React.useState(false);
+  const [copied, setCopied] = useState(false);
   const playerRef = React.useRef<ReactPlayer>(null);
+
+  const handleShare = async () => {
+    if (!currentTrack) return;
+    const url = `https://www.youtube.com/watch?v=${currentTrack.videoId}`;
+    try {
+      if (navigator.share) {
+        await navigator.share({
+          title: currentTrack.name,
+          text: `Listen to ${currentTrack.name} on Music Touch`,
+          url: url,
+        });
+      } else {
+        await navigator.clipboard.writeText(url);
+        setCopied(true);
+        setTimeout(() => setCopied(false), 2000);
+      }
+    } catch (e) {
+      console.error('Failed to share', e);
+    }
+  };
 
   // We only seek to initialPosition once when the track changes
   useEffect(() => {
@@ -98,10 +123,27 @@ export function Player({
         {currentTrack ? (
           <>
             <img src={currentThumbnail} alt="cover" className="w-14 h-14 rounded-md object-cover flex-shrink-0" />
-            <div className="ml-4 truncate">
+            <div className="ml-4 mr-4 truncate">
               <h4 className="text-white font-medium text-sm truncate">{currentTrack.name}</h4>
               <p className="text-zinc-400 text-xs truncate mt-0.5">{artistName || 'Unknown Artist'}</p>
             </div>
+            
+            {onToggleLike && (
+              <button 
+                onClick={onToggleLike}
+                className={`p-2 transition rounded-full flex-shrink-0 ${isLiked ? 'text-pink-400' : 'text-zinc-400 hover:text-pink-400'}`}
+                title={isLiked ? "Unlike" : "Like"}
+              >
+                <Heart className={`w-5 h-5 ${isLiked ? 'fill-pink-400' : ''}`} />
+              </button>
+            )}
+            <button 
+              onClick={handleShare}
+              className="p-2 text-zinc-400 hover:text-white transition rounded-full flex-shrink-0 relative"
+              title="Share"
+            >
+              {copied ? <Check className="w-5 h-5 text-green-400" /> : <Share2 className="w-5 h-5" />}
+            </button>
           </>
         ) : (
           <div className="flex items-center opacity-50">
@@ -148,26 +190,34 @@ export function Player({
           </button>
         </div>
 
-        <div className="flex items-center w-full mt-2 space-x-2 text-xs text-zinc-400">
+        <div className="flex items-center w-full mt-2 space-x-3 text-xs text-zinc-400 font-medium">
           <span className="w-10 text-right">{formatTime(played)}</span>
-          <input
-            type="range"
-            min={0}
-            max={duration || 100}
-            value={played}
-            onMouseDown={() => setSeeking(true)}
-            onChange={(e) => {
-              setPlayed(parseFloat(e.target.value));
-            }}
-            onMouseUp={(e) => {
-              setSeeking(false);
-              const val = parseFloat(e.currentTarget.value);
-              playerRef.current?.seekTo(val, 'seconds');
-              onPositionChange(val);
-            }}
-            className="flex-1 h-1 bg-zinc-700 rounded-lg appearance-none cursor-pointer accent-white hover:accent-blue-400"
-            style={{ WebkitAppearance: 'none' }}
-          />
+          <div className="relative flex-1 h-1.5 bg-zinc-800 rounded-full group flex items-center">
+            <div 
+              className="absolute top-0 left-0 bottom-0 bg-white group-hover:bg-blue-400 rounded-full pointer-events-none transition-colors"
+              style={{ width: `${(played / (duration || 100)) * 100}%` }} 
+            >
+              <div className="absolute right-0 top-1/2 -translate-y-1/2 translate-x-1/2 w-3 h-3 bg-white rounded-full opacity-0 group-hover:opacity-100 shadow pointer-events-none transition-opacity" />
+            </div>
+            <input
+              type="range"
+              min={0}
+              max={duration || 100}
+              step="any"
+              value={played}
+              onMouseDown={() => setSeeking(true)}
+              onChange={(e) => {
+                setPlayed(parseFloat(e.target.value));
+              }}
+              onMouseUp={(e) => {
+                setSeeking(false);
+                const val = parseFloat(e.currentTarget.value);
+                playerRef.current?.seekTo(val, 'seconds');
+                onPositionChange(val);
+              }}
+              className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
+            />
+          </div>
           <span className="w-10">{formatTime(duration)}</span>
         </div>
       </div>
