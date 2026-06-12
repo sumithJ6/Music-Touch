@@ -49,6 +49,10 @@ export default function App() {
   const [sleepEndTime, setSleepEndTime] = useState<number | null>(null);
   const [sleepTimeRemaining, setSleepTimeRemaining] = useState<number | null>(null);
   
+  // Streaming app features
+  const [repeatMode, setRepeatMode] = useState<0 | 1 | 2>(0); // 0 = None, 1 = All, 2 = One
+  const [isShuffle, setIsShuffle] = useState(false);
+  
   useEffect(() => {
     if (sleepEndTime) {
       const interval = setInterval(() => {
@@ -200,10 +204,34 @@ export default function App() {
   };
 
   const handleNext = () => {
+    if (queue.length === 0) return;
+    
+    if (isShuffle) {
+      // Pick a random track that isn't the current one (if there's more than 1)
+      if (queue.length > 1) {
+        let nextIdx = currentTrackIndex;
+        while (nextIdx === currentTrackIndex) {
+          nextIdx = Math.floor(Math.random() * queue.length);
+        }
+        setCurrentTrackIndex(nextIdx);
+        setIsPlaying(true);
+      } else {
+        setCurrentTrackIndex(0);
+        setIsPlaying(true);
+      }
+      return;
+    }
+
     if (currentTrackIndex !== null && currentTrackIndex < queue.length - 1) {
       const nextIdx = currentTrackIndex + 1;
       setCurrentTrackIndex(nextIdx);
       setIsPlaying(true);
+    } else if (repeatMode === 1 && queue.length > 0) {
+      // Repeat All
+      setCurrentTrackIndex(0);
+      setIsPlaying(true);
+    } else {
+      setIsPlaying(false); // End of queue
     }
   };
 
@@ -229,6 +257,15 @@ export default function App() {
     if (currentTrackIndex !== null && currentTrackIndex > 0) {
       setCurrentTrackIndex(currentTrackIndex - 1);
       setIsPlaying(true);
+    } else if (queue.length > 0) {
+      // If at start, jump to end to loop if repeat mode allows, or just stay
+      if (repeatMode === 1) {
+         setCurrentTrackIndex(queue.length - 1);
+         setIsPlaying(true);
+      } else {
+         setCurrentTrackIndex(0);
+         setIsPlaying(true);
+      }
     }
   };
 
@@ -256,6 +293,37 @@ export default function App() {
       });
     }
   }, [currentTrack]);
+
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      // Don't trigger if user is typing in an input field
+      if (document.activeElement?.tagName === 'INPUT' || document.activeElement?.tagName === 'TEXTAREA') {
+        return;
+      }
+      
+      switch(e.code) {
+        case 'Space':
+          e.preventDefault();
+          if (currentTrack) setIsPlaying(p => !p);
+          break;
+        case 'MediaPlayPause':
+          if (currentTrack) setIsPlaying(p => !p);
+          break;
+        case 'MediaTrackNext':
+          handleNext();
+          break;
+        case 'MediaTrackPrevious':
+          handlePrevious();
+          break;
+        case 'KeyM':
+          setVolume(v => v > 0 ? 0 : 0.8);
+          break;
+      }
+    };
+
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [currentTrack, queue.length, handleNext, handlePrevious]);
 
   if (!hasAcceptedWarning) {
     return (
@@ -499,14 +567,14 @@ export default function App() {
       )}
 
       {/* Player spacer to avoid content overlap */}
-      {currentTrack && <div className="h-24 flex-shrink-0" />}
+      {currentTrack && <div className="h-40 sm:h-24 flex-shrink-0" />}
 
       <Player 
         currentTrack={currentTrack}
         isPlaying={isPlaying}
         onPlayPause={() => setIsPlaying(!isPlaying)}
-        onNext={currentTrackIndex !== null && currentTrackIndex < queue.length - 1 ? handleNext : undefined}
-        onPrevious={currentTrackIndex !== null && currentTrackIndex > 0 ? handlePrevious : undefined}
+        onNext={handleNext}
+        onPrevious={handlePrevious}
         onToggleQueue={() => setViewMode(viewMode === 'queue' ? 'search' : 'queue')}
         isQueueVisible={viewMode === 'queue'}
         volume={volume}
@@ -515,6 +583,10 @@ export default function App() {
         onPositionChange={(time) => currentTrack && handlePositionChange(currentTrack.videoId, time)}
         isLiked={currentTrack ? likes.some(t => t.videoId === currentTrack.videoId) : false}
         onToggleLike={() => currentTrack && handleToggleLike(currentTrack)}
+        isShuffle={isShuffle}
+        onToggleShuffle={() => setIsShuffle(!isShuffle)}
+        repeatMode={repeatMode}
+        onToggleRepeat={() => setRepeatMode(r => (r + 1) % 3 as 0 | 1 | 2)}
       />
     </div>
   );
